@@ -125,16 +125,22 @@ function buildChartPaths(values, width, height, padX, padTop, padBottom) {
     padTop + innerH - (innerH * v) / max,
   ]);
 
+  let lineLen = 0;
+  for (let i = 1; i < pts.length; i++) {
+    lineLen += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  }
+
   const lineD = pts
     .map(([x, y], i) => `${i === 0 ? "M" : "L"} ${x.toFixed(2)} ${y.toFixed(2)}`)
     .join(" ");
 
   const baseY = padTop + innerH;
-  const lastX = pts[pts.length - 1][0].toFixed(2);
+  const lastPt = pts[pts.length - 1];
+  const lastX = lastPt[0].toFixed(2);
   const firstX = pts[0][0].toFixed(2);
   const areaD = `${lineD} L ${lastX} ${baseY.toFixed(2)} L ${firstX} ${baseY.toFixed(2)} Z`;
 
-  return { lineD, areaD, max };
+  return { lineD, areaD, max, lineLen: Math.ceil(lineLen), lastPt };
 }
 
 function iconSvg(kind, color) {
@@ -197,7 +203,7 @@ function renderCard(stats, theme) {
 
   const chartW = 310;
   const chartH = 112;
-  const { lineD, areaD, max } = buildChartPaths(
+  const { lineD, areaD, max, lineLen, lastPt } = buildChartPaths(
     stats.series30,
     chartW,
     chartH,
@@ -218,7 +224,9 @@ function renderCard(stats, theme) {
   const ringR = 54;
   const ringCirc = 2 * Math.PI * ringR;
   const ratio = Math.min(1, Math.max(0, stats.current / Math.max(1, stats.longest, stats.current)));
-  const dash = `${(ratio * ringCirc).toFixed(2)} ${ringCirc.toFixed(2)}`;
+  const ringArc = ratio * ringCirc;
+  const ringDashOffset = (ringCirc - ringArc).toFixed(2);
+  const ringCircFixed = ringCirc.toFixed(2);
 
   const rows = [
     { icon: "star", label: "Total Stars", value: compact(stats.stars) },
@@ -231,16 +239,22 @@ function renderCard(stats, theme) {
   const rowsMarkup = rows
     .map((row, idx) => {
       const y = idx * 38;
+      const delay = (0.18 + idx * 0.09).toFixed(2);
       return `
       <g transform="translate(0, ${y})">
-        <svg x="0" y="-14" width="18" height="18" viewBox="0 0 24 24" fill="none">
-          ${iconSvg(row.icon, theme.icon)}
-        </svg>
-        <text x="30" y="0" fill="${theme.textMuted}" font-size="15" font-weight="500">${row.label}</text>
-        <text x="276" y="0" text-anchor="end" fill="${theme.textStrong}" font-size="16" font-weight="700">${row.value}</text>
+        <g class="stat-row" style="animation-delay: ${delay}s">
+          <svg x="0" y="-14" width="18" height="18" viewBox="0 0 24 24" fill="none">
+            ${iconSvg(row.icon, theme.icon)}
+          </svg>
+          <text x="30" y="0" fill="${theme.textMuted}" font-size="15" font-weight="500">${row.label}</text>
+          <text x="276" y="0" text-anchor="end" fill="${theme.textStrong}" font-size="16" font-weight="700">${row.value}</text>
+        </g>
       </g>`;
     })
     .join("");
+
+  const endX = lastPt[0].toFixed(2);
+  const endY = lastPt[1].toFixed(2);
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" fill="none"
@@ -259,6 +273,71 @@ function renderCard(stats, theme) {
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
         font-variant-numeric: tabular-nums;
       }
+      @keyframes drawLine {
+        from { stroke-dashoffset: ${lineLen}; }
+        to { stroke-dashoffset: 0; }
+      }
+      @keyframes fadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+      }
+      @keyframes fadeUp {
+        from { opacity: 0; transform: translateY(6px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      @keyframes ringSweep {
+        from { stroke-dashoffset: ${ringCircFixed}; }
+        to { stroke-dashoffset: ${ringDashOffset}; }
+      }
+      @keyframes ringBreathe {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.72; }
+      }
+      @keyframes dotPing {
+        0% { transform: scale(1); opacity: 0.75; }
+        70%, 100% { transform: scale(2.8); opacity: 0; }
+      }
+      .chart-line {
+        stroke-dasharray: ${lineLen};
+        stroke-dashoffset: 0;
+        animation: drawLine 1.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      .chart-area {
+        animation: fadeIn 0.9s ease-out 0.35s both;
+      }
+      .live-dot {
+        animation: fadeIn 0.3s ease-out 1.05s both;
+      }
+      .live-ping {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: dotPing 2.4s cubic-bezier(0, 0, 0.2, 1) 1.2s infinite;
+      }
+      .fade-metric {
+        animation: fadeUp 0.55s ease-out 0.25s both;
+      }
+      .streak-ring {
+        stroke-dasharray: ${ringCircFixed};
+        stroke-dashoffset: ${ringDashOffset};
+        animation:
+          ringSweep 1.25s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both,
+          ringBreathe 3.8s ease-in-out 1.5s infinite;
+      }
+      .streak-num {
+        animation: fadeUp 0.55s ease-out 0.35s both;
+      }
+      .streak-meta {
+        animation: fadeUp 0.55s ease-out 0.5s both;
+      }
+      .stat-row {
+        animation: fadeUp 0.5s ease-out both;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .chart-line, .chart-area, .live-dot, .live-ping, .fade-metric,
+        .streak-ring, .streak-num, .streak-meta, .stat-row {
+          animation: none !important;
+        }
+      }
     </style>
   </defs>
 
@@ -273,27 +352,35 @@ function renderCard(stats, theme) {
     <rect x="0" y="0" width="${chartW}" height="${chartH}" rx="8"
       fill="${theme.panelBg}" stroke="${theme.panelBorder}" stroke-width="1" />
     ${gridLines}
-    <path d="${areaD}" fill="url(#chartFill)" />
-    <path d="${lineD}" stroke="url(#accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+    <path class="chart-area" d="${areaD}" fill="url(#chartFill)" />
+    <path class="chart-line" d="${lineD}" stroke="url(#accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+    <g class="live-dot">
+      <circle class="live-ping" cx="${endX}" cy="${endY}" r="3.2" fill="${theme.accentStart}" />
+      <circle cx="${endX}" cy="${endY}" r="3.2" fill="${theme.accentStart}" />
+    </g>
     <text x="14" y="${chartH - 9}" fill="${theme.textDim}" font-size="11.5" font-weight="500">Last 30 days</text>
     <text x="${chartW - 14}" y="17" text-anchor="end" fill="${theme.textDim}" font-size="11.5" font-weight="500">max ${max}</text>
 
     <g transform="translate(0, 152)">
-      <text x="0" y="0" fill="${theme.textStrong}" font-size="26" font-weight="700">${stats.total.toLocaleString("en-US")}</text>
-      <text x="0" y="22" fill="${theme.textMuted}" font-size="13.5" font-weight="500">Contributions (last year)</text>
-      <text x="${chartW}" y="0" text-anchor="end" fill="${theme.textStrong}" font-size="14" font-weight="600">${stats.lastActive}</text>
-      <text x="${chartW}" y="22" text-anchor="end" fill="${theme.textDim}" font-size="12.5">Last active</text>
+      <g class="fade-metric">
+        <text x="0" y="0" fill="${theme.textStrong}" font-size="26" font-weight="700">${stats.total.toLocaleString("en-US")}</text>
+        <text x="0" y="22" fill="${theme.textMuted}" font-size="13.5" font-weight="500">Contributions (last year)</text>
+        <text x="${chartW}" y="0" text-anchor="end" fill="${theme.textStrong}" font-size="14" font-weight="600">${stats.lastActive}</text>
+        <text x="${chartW}" y="22" text-anchor="end" fill="${theme.textDim}" font-size="12.5">Last active</text>
+      </g>
     </g>
   </g>
 
   <!-- Center column: active streak ring -->
   <g>
     <circle cx="${midX}" cy="${midY}" r="${ringR}" stroke="${theme.ringTrack}" stroke-width="9" />
-    <circle cx="${midX}" cy="${midY}" r="${ringR}" stroke="url(#accent)" stroke-width="9"
-      stroke-linecap="round" stroke-dasharray="${dash}" transform="rotate(-90 ${midX} ${midY})" />
-    <text x="${midX}" y="${midY + 11}" text-anchor="middle" fill="${theme.textStrong}" font-size="32" font-weight="700">${stats.current}</text>
-    <text x="${midX}" y="${midY + 86}" text-anchor="middle" fill="${theme.textStrong}" font-size="15.5" font-weight="600">${stats.current}-day commit streak</text>
-    <text x="${midX}" y="${midY + 109}" text-anchor="middle" fill="${theme.textMuted}" font-size="13">Longest streak (1y): ${stats.longest} days</text>
+    <circle class="streak-ring" cx="${midX}" cy="${midY}" r="${ringR}" stroke="url(#accent)" stroke-width="9"
+      stroke-linecap="round" transform="rotate(-90 ${midX} ${midY})" />
+    <text class="streak-num" x="${midX}" y="${midY + 11}" text-anchor="middle" fill="${theme.textStrong}" font-size="32" font-weight="700">${stats.current}</text>
+    <g class="streak-meta">
+      <text x="${midX}" y="${midY + 86}" text-anchor="middle" fill="${theme.textStrong}" font-size="15.5" font-weight="600">${stats.current}-day commit streak</text>
+      <text x="${midX}" y="${midY + 109}" text-anchor="middle" fill="${theme.textMuted}" font-size="13">Longest streak (1y): ${stats.longest} days</text>
+    </g>
   </g>
 
   <!-- Right column: key stats -->
