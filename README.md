@@ -58,9 +58,9 @@ Hi, I'm Luis — a Software Engineering student at PUC Minas focused on full-sta
 
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://kgnio-profile-card.vercel.app/api/card?user=bgluis&theme=midnight" />
-    <source media="(prefers-color-scheme: light)" srcset="https://kgnio-profile-card.vercel.app/api/card?user=bgluis&theme=ice" />
-    <img alt="GitHub Stats" src="https://kgnio-profile-card.vercel.app/api/card?user=bgluis&theme=midnight" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/bgluis/bgluis/output/stats-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/bgluis/bgluis/output/stats-light.svg" />
+    <img alt="GitHub Stats" src="https://raw.githubusercontent.com/bgluis/bgluis/output/stats-dark.svg" />
   </picture>
 </div>
 
