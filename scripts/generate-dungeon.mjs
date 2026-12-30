@@ -413,21 +413,19 @@ function pickBestRoom(grid, wMin, wMax, peakCell) {
   return best || grid[Math.min(wMin, grid.length - 1)][3];
 }
 
-// Builds exact SMIL keyPoints + keyTimes with real pauses at milestone stops
-function buildTimedJourney(routePts, stopIndices, stopPauses) {
-  // Expand orthogonal (Manhattan) path while tracking which vertex index corresponds to each waypoint
-  const poly = [routePts[0]];
+// Builds exact SMIL keyPoints + keyTimes walking strictly through room centers (grid-aligned)
+function buildTimedJourney(routeCells, centerOf, stopIndices, stopPauses) {
+  const poly = [centerOf(routeCells[0])];
   const waypointPolyIdx = [0];
 
-  for (let i = 1; i < routePts.length; i++) {
-    const prev = routePts[i - 1];
-    const curr = routePts[i];
-    const midX = (prev.x + curr.x) / 2;
-    if (Math.abs(prev.y - curr.y) > 0.5) {
-      poly.push({ x: midX, y: prev.y });
-      poly.push({ x: midX, y: curr.y });
+  for (let i = 1; i < routeCells.length; i++) {
+    const prevCell = routeCells[i - 1];
+    const currCell = routeCells[i];
+    // Walk horizontally along the center of prevCell's row, then vertically along the center of currCell's column
+    if (prevCell.w !== currCell.w && prevCell.d !== currCell.d) {
+      poly.push(centerOf({ w: currCell.w, d: prevCell.d }));
     }
-    poly.push({ x: curr.x, y: curr.y });
+    poly.push(centerOf(currCell));
     waypointPolyIdx.push(poly.length - 1);
   }
 
@@ -438,11 +436,8 @@ function buildTimedJourney(routePts, stopIndices, stopPauses) {
   }
   const totalDist = cum[cum.length - 1] || 1;
 
-  // Build SVG path strings (absolute for corridor trail, relative for <animateMotion>)
+  // Relative path for <animateMotion> anchored at origin
   const origin = poly[0];
-  const absPath = poly
-    .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
-    .join(" ");
   const relPath = poly
     .map(
       (p, i) =>
@@ -469,20 +464,18 @@ function buildTimedJourney(routePts, stopIndices, stopPauses) {
     curTime = Math.min(0.995, curTime + segMoveT);
     const kp = dist / totalDist;
 
-    // Arrive at stop
     keyPoints.push(kp);
     keyTimes.push(curTime);
 
     const startT = curTime;
     const endT = s === stopIndices.length - 1 ? 1.0 : Math.min(0.995, curTime + stopPauses[s]);
-    // Hold position at stop
     keyPoints.push(kp);
     keyTimes.push(endT);
 
     stopWindows.push({
       startT,
       endT,
-      pt: routePts[wpIdx],
+      pt: centerOf(routeCells[wpIdx]),
       wpIdx,
     });
 
@@ -490,7 +483,6 @@ function buildTimedJourney(routePts, stopIndices, stopPauses) {
     curTime = endT;
   }
 
-  // Ensure monotonic strictly-valid SMIL ending at 1
   if (keyTimes[keyTimes.length - 1] < 1) {
     keyPoints.push(1);
     keyTimes.push(1);
@@ -501,7 +493,6 @@ function buildTimedJourney(routePts, stopIndices, stopPauses) {
 
   return {
     origin,
-    absPath,
     relPath,
     keyPointsStr: keyPoints.map((v) => v.toFixed(4)).join(";"),
     keyTimesStr: keyTimes.map((v) => v.toFixed(4)).join(";"),
@@ -606,7 +597,8 @@ function renderDungeon(calendar, streak, theme, isDark) {
   routeCells.push(peakCell);
 
   const journey = buildTimedJourney(
-    routeCells.map(centerOf),
+    routeCells,
+    centerOf,
     stopIndices,
     milestones.map((m) => m.pause)
   );
@@ -614,7 +606,7 @@ function renderDungeon(calendar, streak, theme, isDark) {
   // Extract exact SMIL unlock timestamps for each gear upgrade
   const [winShield, winBlade, winRelic, winBoss] = journey.stopWindows;
 
-  // Render all 52x7 dungeon room tiles
+  // Render all 52x7 dungeon room tiles (no route spoilers — rooms blend naturally into the grid)
   const tiles = [];
   for (let w = 0; w < cols; w++) {
     for (let d = 0; d < rows; d++) {
@@ -623,15 +615,10 @@ function renderDungeon(calendar, streak, theme, isDark) {
       const y = startY + d * step;
       const specialKind = specialMap.get(`${w},${d}`) || null;
       const isBoss = specialKind === "boss";
-      const isMilestone = Boolean(specialKind);
       const v = roomHash(w, d, count);
 
-      const borderCol = isBoss
-        ? theme.gold
-        : isMilestone
-          ? theme.accentBright
-          : theme.strokes[lvl];
-      const borderW = isBoss ? 1.5 : isMilestone ? 1.2 : 1;
+      const borderCol = isBoss ? theme.gold : theme.strokes[lvl];
+      const borderW = isBoss ? 1.5 : 1;
 
       let room = `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${cell}" height="${cell}" fill="${theme.fills[lvl]}" stroke="${borderCol}" stroke-width="${borderW}"/>`;
       room += `<rect x="${(x + 1).toFixed(1)}" y="${(y + 1).toFixed(1)}" width="${cell - 2}" height="1" fill="${theme.bevels[lvl]}" opacity="${lvl === 0 ? 0.55 : 0.7}"/>`;
@@ -907,7 +894,6 @@ function renderDungeon(calendar, streak, theme, isDark) {
 
   <!-- 52x7 Pixelated Dungeon Map -->
   <g shape-rendering="crispEdges">
-    <path d="${journey.absPath}" stroke="${theme.trail}" stroke-width="2" stroke-dasharray="2 4" opacity="0.38" fill="none"/>
     ${tiles.join("\n    ")}
     <rect class="boss-frame" x="${(bossX - 10).toFixed(1)}" y="${(bossY - 10).toFixed(1)}" width="20" height="20" fill="none" stroke="${theme.gold}" stroke-width="2" stroke-dasharray="4 4"/>
   </g>
@@ -988,7 +974,7 @@ function renderDungeon(calendar, streak, theme, isDark) {
   <g>${popupsMarkup}</g>
 
   <!-- Pixel Footer -->
-  <text x="24" y="${H - 16}" fill="${theme.textDim}" font-size="10.5" class="mono">52W PIXEL ROGUELIKE · ROOMS ${roomsCleared}/365 · SHIELD → BLADE → RELIC → BOSS</text>
+  <text x="24" y="${H - 16}" fill="${theme.textDim}" font-size="10.5" class="mono">ROOMS ${roomsCleared}/365</text>
   <g transform="translate(${W - 156}, ${H - 25})" shape-rendering="crispEdges">
     <text x="-8" y="9.5" text-anchor="end" fill="${theme.textMuted}" font-size="10.5" class="mono">Less</text>
     ${legend}
