@@ -68,8 +68,8 @@ Hi, I'm Luis — a Software Engineering student at PUC Minas focused on full-sta
 
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/bgluis/bgluis/output/tetris-contribution-graph-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/bgluis/bgluis/output/tetris-contribution-graph.svg" />
-    <img alt="Tetris Contribution Graph" src="https://raw.githubusercontent.com/bgluis/bgluis/output/tetris-contribution-graph.svg" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/bgluis/bgluis/output/dungeon-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/bgluis/bgluis/output/dungeon-light.svg" />
+    <img alt="Commit Dungeon Contribution Graph" src="https://raw.githubusercontent.com/bgluis/bgluis/output/dungeon-dark.svg" />
   </picture>
 </div>

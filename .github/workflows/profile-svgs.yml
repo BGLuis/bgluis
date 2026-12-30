@@ -9,8 +9,8 @@ on:
     branches:
       - main
     paths:
-      - ".github/workflows/tetris.yml"
-      - "scripts/generate-stats.mjs"
+      - ".github/workflows/profile-svgs.yml"
+      - "scripts/**"
 
 permissions: {}
 
@@ -21,7 +21,7 @@ concurrency:
 jobs:
   generate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     permissions:
       contents: write # push generated SVGs to the orphan output branch
 
@@ -31,19 +31,15 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Generate Tetris contribution SVGs
-        uses: abozanona/pacman-contribution-graph@bc7765a57df09cd9ad4fafa082319d91fbc6bd68 # main (2026-12-23)
-        with:
-          github_user_name: ${{ github.repository_owner }}
-          games: tetris
-          hide_month_labels: "false"
-
-      - name: Generate GitHub stats SVGs
+      - name: Generate stats and dungeon SVGs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_USER: ${{ github.repository_owner }}
           OUT_DIR: dist
-        run: node scripts/generate-stats.mjs
+        run: |
+          set -euo pipefail
+          node scripts/generate-stats.mjs
+          node scripts/generate-dungeon.mjs
 
       - name: Push SVGs to orphan output branch
         env:
@@ -55,7 +51,7 @@ jobs:
           git init --initial-branch=output
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add tetris-contribution-graph.svg tetris-contribution-graph-dark.svg stats-light.svg stats-dark.svg
+          git add stats-dark.svg stats-light.svg dungeon-dark.svg dungeon-light.svg
           git commit -m "chore: update profile SVGs"
           AUTH_HEADER="$(printf 'x-access-token:%s' "${GITHUB_TOKEN}" | base64 -w0)"
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" \
